@@ -4,11 +4,14 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.Resources;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.widget.ImageView;
 
 import java.text.Collator;
@@ -209,6 +212,22 @@ final class Apps {
         } catch (PackageManager.NameNotFoundException e) {
             return null;
         }
+    }
+
+    /** The app's icon in a sharper size than the TV's own, where the app has one: Home shows it large as icons only. */
+    static Drawable largeIcon(Context c, String pkg) {
+        if (pkg == null) return null;
+        try {
+            PackageManager pm = c.getPackageManager();
+            ApplicationInfo app = pm.getApplicationInfo(pkg, 0);
+            if (app.icon != 0) {
+                Drawable d = pm.getResourcesForApplication(app).getDrawableForDensity(app.icon, DisplayMetrics.DENSITY_XXHIGH, null);
+                if (d != null) return d;
+            }
+        } catch (PackageManager.NameNotFoundException | Resources.NotFoundException e) {
+            // The usual one, below.
+        }
+        return icon(c, pkg);
     }
 
     /**

@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -28,6 +29,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -443,14 +445,18 @@ public class MainActivity extends Screen {
     /**
      * The favourites row at the design's place (520): every favourite in view, four to six tiles sharing the
      * courtyard's width. Four are the design's 248 px tiles, exactly as before; five and six are narrower, with a
-     * little less padding and smaller names so they still read. Icons only (Settings → Display) keeps the same
-     * tiles with the icon alone, larger, in the middle.
+     * little less padding and smaller names so they still read. As icons only (Settings → Display) the icon is the
+     * tile: a square as tall as the row with the tile's rounded corners, spread evenly from edge to edge.
      */
     private void buildFavourites() {
         boolean iconsOnly = Prefs.favIconsOnly(this);
         int count = Math.max(Apps.FAVOURITE_SLOTS, Math.min(favApps.size(), Apps.FAVOURITES_MAX));
         float gap = Tokens.LAYOUT_GAP_FAVOURITES, h = Tokens.LAYOUT_TILE_FAVOURITE_HEIGHT;
         float w = (Tokens.COURT_W - (count - 1) * gap) / count;
+        if (iconsOnly) {
+            w = h;
+            gap = (Tokens.COURT_W - count * w) / (count - 1);
+        }
         favTiles.clear();
         favNames.clear();
         for (int i = 0; i < count; i++) {
@@ -468,15 +474,24 @@ public class MainActivity extends Screen {
     private FocusTile favouriteTile(String pkg, boolean iconsOnly, int count) {
         FocusTile b = new FocusTile(this, Tokens.RADIUS_TILE);
         ImageView icon = new ImageView(this);
-        if (!icons.containsKey(pkg)) icons.put(pkg, Apps.icon(this, pkg));
+        if (!icons.containsKey(pkg)) icons.put(pkg, iconsOnly ? Apps.largeIcon(this, pkg) : Apps.icon(this, pkg));
         Apps.showIcon(icon, icons.get(pkg));
         String name = appName(pkg);
         // TalkBack reads this in both modes; as icons only it is the tile's only name.
         b.setContentDescription(name);
         if (iconsOnly) {
-            // The name moves to the hints; the icon takes the tile.
+            // The name moves to the hints and the icon fills the tile, which only shows through where the icon is
+            // transparent, and then only when focused. An empty slot keeps its tile.
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            b.addView(icon, new FrameLayout.LayoutParams(Ui.ipx(72), Ui.ipx(72), Gravity.CENTER));
+            icon.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View v, Outline o) {
+                    o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Ui.px(Tokens.RADIUS_TILE));
+                }
+            });
+            icon.setClipToOutline(true);
+            if (icon.getDrawable() != null) b.setRest(0, 0, 0);
+            b.addView(icon, new FrameLayout.LayoutParams(-1, -1));
         } else {
             // Four as in the design; five and six a step smaller each, so names keep most of their letters.
             int step = count - Apps.FAVOURITE_SLOTS, pad = 24 - 4 * step;
@@ -1216,9 +1231,10 @@ public class MainActivity extends Screen {
                 // The way back up from each header button lands on the tile it came down to.
                 else if (up) to = i == last ? SETTINGS : i == last - 1 ? WIFI : RADIO;
                 // Down to the More tile below: four skip the middle as before, five keep to their own side of
-                // it, six sit straight over the six below.
-                else to = M0 + (n == 4 ? new int[] {0, 1, 3, 4} : n == 5 ? new int[] {0, 1, 3, 4, 5}
-                    : new int[] {0, 1, 2, 3, 4, 5})[i];
+                // it, six sit straight over the six below. Four as icons only reach both edges, so the last is
+                // over All apps.
+                else to = M0 + (n == 4 ? (Prefs.favIconsOnly(this) ? new int[] {0, 2, 3, 5} : new int[] {0, 1, 3, 4})
+                    : n == 5 ? new int[] {0, 1, 3, 4, 5} : new int[] {0, 1, 2, 3, 4, 5})[i];
                 break;
             }
             default: {
